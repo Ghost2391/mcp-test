@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>inspector-py · 编辑 {{ cfg.name }}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-config="{{ cfg.id }}" data-transport="{{ cfg.transport_type }}">
+  <header class="topbar">
+    <a class="brand" href="/">inspector-py</a>
+    <nav>
+      <a href="/">服务器列表</a>
+      <a href="/servers/new">新建</a>
+      <a href="/servers/{{ cfg.id }}">返回</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <div class="card-head"><h1>编辑服务器：{{ cfg.name }}</h1></div>
+      <form method="post" action="/api/servers/{{ cfg.id }}/update" class="form">
+        <label>名称
+          <input type="text" name="name" value="{{ cfg.name }}" required>
+        </label>
+
+        <fieldset class="radio-group">
+          <legend>传输类型</legend>
+          <label><input type="radio" name="transport_type" value="stdio"{% if cfg.transport_type == 'stdio' %} checked{% endif %}> stdio（本地子进程）</label>
+          <label><input type="radio" name="transport_type" value="http"{% if cfg.transport_type == 'http' %} checked{% endif %}> HTTP/SSE</label>
+        </fieldset>
+
+        <div data-mode="stdio"{% if cfg.transport_type != 'stdio' %} hidden{% endif %}>
+          <label>启动命令
+            <input type="text" name="command" value="{{ cfg.command }}" placeholder="python -m example_server">
+          </label>
+          <label>参数（空格分隔）
+            <input type="text" name="arg_str" value="{{ cfg.args|join(' ') }}" placeholder="--port 8080">
+          </label>
+          <label>工作目录（可选）
+            <input type="text" name="cwd" value="{{ cfg.cwd or '' }}" placeholder="/path/to/server">
+          </label>
+        </div>
+
+        <div data-mode="http"{% if cfg.transport_type != 'http' %} hidden{% endif %}>
+          <label>服务器 URL
+            <input type="text" name="http_url" value="{{ cfg.http_url }}" placeholder="http://localhost:3000/mcp">
+          </label>
+          <label>模式
+            <select name="http_mode">
+              <option value="streamable"{% if cfg.http_mode == 'streamable' %} selected{% endif %}>streamable HTTP</option>
+              <option value="sse"{% if cfg.http_mode == 'sse' %} selected{% endif %}>legacy HTTP+SSE</option>
+            </select>
+          </label>
+          <label>Bearer Token（可选）
+            <input type="password" name="auth_token" value="{{ cfg.auth_token }}" placeholder="sk-...">
+          </label>
+          <label>额外请求头（可选，JSON 对象）
+            <textarea name="headers_str" rows="3" placeholder='{"X-Api-Key":"abc","X-Custom":"1"}'>{{ headers_json }}</textarea>
+          </label>
+        </div>
+
+        <div class="actions">
+          <button type="submit" class="btn primary">保存修改</button>
+          <a class="btn" href="/servers/{{ cfg.id }}">取消</a>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script src="/static/index.js"></script>
+</body>
+</html>

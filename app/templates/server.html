@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>inspector-py · {{ cfg.name }}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-server="{{ cfg.id }}">
+  <header class="topbar">
+    <a class="brand" href="/">inspector-py</a>
+    <nav>
+      <a href="/">服务器列表</a>
+      <a href="/servers/new">新建</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div class="server-head">
+      <div>
+        <h1 id="name">{{ cfg.name }}</h1>
+        <div class="muted meta">
+          <span class="tag">{{ cfg.transport_type }}</span>
+          {% if cfg.transport_type == 'stdio' %}
+            <code>{{ cfg.command }} {{ cfg.args|join(' ') }}</code>
+          {% else %}
+            <code>{{ cfg.http_url }}</code>
+          {% endif %}
+        </div>
+      </div>
+      <div class="actions">
+        <button id="connect" class="btn primary">连接</button>
+        <button id="disconnect" class="btn" disabled>断开</button>
+        <button id="refresh" class="btn">刷新</button>
+        <a class="btn" href="/servers/{{ cfg.id }}/edit">编辑</a>
+      </div>
+    </div>
+
+    <div id="statusbar" class="statusbar disconnected">未连接</div>
+
+    <section class="info-grid">
+      <div class="card-card" id="settlement">
+        <div class="card-card-head">服务端信息</div>
+        <pre id="serverInfo" class="mono mute">-</pre>
+      </div>
+      <div class="card-card">
+        <div class="card-card-head">能力</div>
+        <div class="caps" id="caps">
+          <span class="cap">tools</span><span class="cap">resources</span><span class="cap">prompts</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="tabs">
+      <button class="tab active" data-tab="tools">工具</button>
+      <button class="tab" data-tab="resources">资源</button>
+      <button class="tab" data-tab="prompts">提示词</button>
+      <button class="tab" data-tab="log">日志</button>
+    </section>
+
+    <section id="tools" class="tabpane active">
+      <div id="toolEmpty" class="muted">连接后可查看工具列表</div>
+    </section>
+
+    <section id="resources" class="tabpane">
+      <div id="resourceList" class="muted">连接后可查看资源</div>
+    </section>
+
+    <section id="prompts" class="tabpane">
+      <div id="promptList" class="muted">连接后可查看提示词</div>
+    </section>
+
+    <section id="log" class="tabpane">
+      <div id="logArea"><pre class="mute">-</pre></div>
+    </section>
+  </main>
+
+  <div id="modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-title"></h3>
+        <button class="btn close" id="modal-close">×</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/static/server.js"></script>
+</body>
+</html>

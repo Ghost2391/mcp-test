@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>inspector-py</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">inspector-py</a>
+    <nav>
+      <a href="/" class="active">服务器</a>
+      <a href="#new">新建连接</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <div class="card-head">
+        <h1>已保存的服务器</h1>
+      </div>
+      {% if servers %}
+      <table class="grid">
+        <thead>
+          <tr><th>名称</th><th>传输</th><th>目标</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for s in servers %}
+          <tr>
+            <td><a href="/servers/{{ s.id }}">{{ s.name }}</a></td>
+            <td><span class="tag">{{ s.transport_type }}</span></td>
+            <td class="muted">
+              {% if s.transport_type == 'stdio' %}{{ s.command }} {{ s.args|join(' ') }}
+              {% else %}{{ s.http_url }}{% endif %}
+            </td>
+            <td class="row-actions">
+              <a class="btn" href="/servers/{{ s.id }}">打开</a>
+              <a class="btn" href="/servers/{{ s.id }}/edit">编辑</a>
+              <button class="btn danger" data-del="{{ s.id }}">删除</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="muted empty">还没有保存任何服务器，先新建一个连接吧。</p>
+      {% endif %}
+    </section>
+
+    <section id="new" class="card">
+      <div class="card-head"><h2>新建服务器连接</h2></div>
+      <form method="post" action="/api/servers" class="form" id="new-form">
+        <label>名称
+          <input type="text" name="name" placeholder="例如：local-demo" required>
+        </label>
+
+        <fieldset class="radio-group">
+          <legend>传输类型</legend>
+          <label><input type="radio" name="transport_type" value="stdio" checked> stdio（本地子进程）</label>
+          <label><input type="radio" name="transport_type" value="http"> HTTP/SSE</label>
+        </fieldset>
+
+        <div data-mode="stdio">
+          <label>启动命令
+            <input type="text" name="command" placeholder="python -m example_server">
+          </label>
+          <label>参数（空格分隔）
+            <input type="text" name="arg_str" placeholder="--port 8080">
+          </label>
+          <label>工作目录（可选）
+            <input type="text" name="cwd" placeholder="/path/to/server">
+          </label>
+        </div>
+
+        <div data-mode="http" hidden>
+          <label>服务器 URL
+            <input type="text" name="http_url" placeholder="http://localhost:3000/mcp">
+          </label>
+          <label>模式
+            <select name="http_mode">
+              <option value="streamable">streamable HTTP</option>
+              <option value="sse">legacy HTTP+SSE</option>
+            </select>
+          </label>
+          <label>Bearer Token（可选）
+            <input type="password" name="auth_token" placeholder="sk-...">
+          </label>
+          <label>额外请求头（可选，JSON 对象）
+            <textarea name="headers_str" rows="3" placeholder='{"X-Api-Key":"abc","X-Custom":"1"}'></textarea>
+          </label>
+        </div>
+
+        <div class="actions">
+          <button type="submit" class="btn primary">保存</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script src="/static/index.js"></script>
+</body>
+</html>
