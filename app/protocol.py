@@ -148,14 +148,17 @@ class StdioTransport(Transport):
     transport_type = "stdio"
 
     def __init__(self, command: List[str], cwd: Optional[str] = None,
-                 env: Optional[Dict[str, str]] = None):
+                 env: Optional[Dict[str, str]] = None,
+                 timeout: float = 120.0):
         self.command = command
         self.cwd = cwd
         self.env = env
+        self.timeout = timeout
         self.proc = None
         self._reader = None
         self._pending: Dict[int, queue.Queue] = {}
         self._lock = threading.Lock()
+        self._write_lock = threading.Lock()
         self._closed = False
 
     def connect(self) -> None:
@@ -211,21 +214,28 @@ class StdioTransport(Transport):
             self._pending[request_id] = q
         try:
             assert self.proc.stdin is not None
-            self.proc.stdin.write(json.dumps(message, ensure_ascii=False) + "\n")
-            self.proc.stdin.flush()
+            with self._write_lock:
+                self.proc.stdin.write(json.dumps(message, ensure_ascii=False) + "\n")
+                self.proc.stdin.flush()
         except (OSError, ValueError):
             with self._lock:
                 self._pending.pop(request_id, None)
             raise MCPNotConnected("failed to write to stdio server")
-        return q.get(timeout=30)
+        try:
+            return q.get(timeout=self.timeout)
+        except queue.Empty:
+            with self._lock:
+                self._pending.pop(request_id, None)
+            raise MCPError("stdio 请求超时（超过 %s 秒），目标服务未响应" % self.timeout)
 
     def send_notification(self, message: Dict[str, Any]) -> None:
         if self.proc is None or self.proc.poll() is not None:
             raise MCPNotConnected("stdio server process is not running")
         try:
             assert self.proc.stdin is not None
-            self.proc.stdin.write(json.dumps(message, ensure_ascii=False) + "\n")
-            self.proc.stdin.flush()
+            with self._write_lock:
+                self.proc.stdin.write(json.dumps(message, ensure_ascii=False) + "\n")
+                self.proc.stdin.flush()
         except (OSError, ValueError):
             raise MCPNotConnected("failed to write to stdio server")
 
@@ -299,7 +309,7 @@ class HttpTransport(Transport):
 
     def __init__(self, url: str, mode: str = "streamable",
                  headers: Optional[Dict[str, str]] = None,
-                 timeout: float = 30.0):
+                 timeout: float = 120.0):
         #: URL to POST JSON-RPC messages to
         self.url = url
         self.mode = mode  # "streamable" | "sse"

@@ -11,6 +11,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.concurrency import run_in_threadpool
 
 from .protocol import MCPError, MCPNotConnected
 from .sessions import SessionManager
@@ -92,28 +93,29 @@ def server_data(request: Request, server_id: str):
         "prompts": [], "log": [],
     }
     if client is not None:
-        _hydrate(client, payload)
+        force_refresh = request.query_params.get("refresh") in ("1", "true")
+        _hydrate(client, payload, force_refresh=force_refresh)
     return JSONResponse(payload)
 
 
-def _hydrate(client, payload: Dict[str, Any]) -> None:
+def _hydrate(client, payload: Dict[str, Any], force_refresh: bool = False) -> None:
     avail = client.available()
     if avail["tools"]:
         try:
-            payload["tools"] = client.list_tools()
+            payload["tools"] = client.list_tools(force_refresh=force_refresh)
         except (MCPError, MCPNotConnected) as exc:
             payload["tools"] = []
             payload["toolsError"] = str(exc)
     if avail["prompts"]:
         try:
-            payload["prompts"] = client.list_prompts()
+            payload["prompts"] = client.list_prompts(force_refresh=force_refresh)
         except (MCPError, MCPNotConnected) as exc:
             payload["prompts"] = []
             payload["promptsError"] = str(exc)
     if avail["resources"]:
         try:
-            payload["resources"] = client.list_resources()
-            payload["resourceTemplates"] = client.list_resource_templates()
+            payload["resources"] = client.list_resources(force_refresh=force_refresh)
+            payload["resourceTemplates"] = client.list_resource_templates(force_refresh=force_refresh)
         except (MCPError, MCPNotConnected) as exc:
             payload["resources"] = []
             payload["resourceTemplates"] = []
@@ -204,11 +206,13 @@ def _parse_headers(headers_str: str) -> Dict[str, str]:
 
 
 def _split_args(arg_str: str) -> List[str]:
+    import os
     import shlex
     if not arg_str.strip():
         return []
     try:
-        return shlex.split(arg_str)
+        # 在 Windows (nt) 下必须使用 posix=False，否则反斜杠路径（如 C:\path\file）会被当成转义符吞掉
+        return shlex.split(arg_str, posix=(os.name != "nt"))
     except ValueError:
         return arg_str.split()
 
@@ -219,7 +223,7 @@ async def connect(server_id: str):
     if cfg is None:
         raise HTTPException(status_code=404, detail="server not found")
     try:
-        sessions.connect(cfg)
+        await run_in_threadpool(sessions.connect, cfg)
     except (MCPError, MCPNotConnected) as exc:
         raise HTTPException(status_code=502, detail=str(exc))
     return JSONResponse({"ok": True})
@@ -227,7 +231,7 @@ async def connect(server_id: str):
 
 @app.post("/api/servers/{server_id}/disconnect")
 async def disconnect(server_id: str):
-    sessions.disconnect(server_id)
+    await run_in_threadpool(sessions.disconnect, server_id)
     return JSONResponse({"ok": True})
 
 
@@ -240,7 +244,7 @@ async def call_tool(request: Request, server_id: str):
     if not name:
         raise HTTPException(status_code=400, detail="tool name is required")
     try:
-        result = client.call_tool(name, args)
+        result = await run_in_threadpool(client.call_tool, name, args)
     except MCPError as exc:
         return JSONResponse({"error": str(exc)}, status_code=200)
     return JSONResponse({"result": result})
@@ -250,7 +254,7 @@ async def call_tool(request: Request, server_id: str):
 async def read_resource(server_id: str, uri: str):
     client = _require_client(server_id)
     try:
-        contents = client.read_resource(uri)
+        contents = await run_in_threadpool(client.read_resource, uri)
     except MCPError as exc:
         return JSONResponse({"error": str(exc)}, status_code=200)
     return JSONResponse({"contents": contents})
@@ -265,7 +269,7 @@ async def get_prompt(request: Request, server_id: str):
     if not name:
         raise HTTPException(status_code=400, detail="prompt name is required")
     try:
-        result = client.get_prompt(name, args)
+        result = await run_in_threadpool(client.get_prompt, name, args)
     except MCPError as exc:
         return JSONResponse({"error": str(exc)}, status_code=200)
     return JSONResponse({"result": result})
@@ -273,7 +277,7 @@ async def get_prompt(request: Request, server_id: str):
 
 @app.delete("/api/servers/{server_id}")
 async def delete_server(server_id: str):
-    sessions.disconnect(server_id)
+    await run_in_threadpool(sessions.disconnect, server_id)
     storage.delete(server_id)
     return JSONResponse({"ok": True})
 

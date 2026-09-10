@@ -2,6 +2,7 @@
 """High-level MCP client built on the transports in :mod:`app.protocol`."""
 from __future__ import annotations
 
+import threading
 import time
 import uuid
 from typing import Any, Dict, List, Optional
@@ -18,12 +19,18 @@ class MCPClient(object):
         self.capabilities: Dict[str, Any] = {}
         self.connected = False
         self.transaction_log: List[Dict[str, Any]] = []
+        self._lock = threading.Lock()
+        self._cached_tools: Optional[List[Dict[str, Any]]] = None
+        self._cached_prompts: Optional[List[Dict[str, Any]]] = None
+        self._cached_resources: Optional[List[Dict[str, Any]]] = None
+        self._cached_resource_templates: Optional[List[Dict[str, Any]]] = None
 
     # -- lifecycle -----------------------------------------------------------
 
     def _next_request_id(self) -> int:
-        self._next_id += 1
-        return self._next_id
+        with self._lock:
+            self._next_id += 1
+            return self._next_id
 
     def _request(self, method: str,
                  params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -51,9 +58,10 @@ class MCPClient(object):
         return response.get("result", {})
 
     def transport_log(self, entry: Dict[str, Any]) -> None:
-        self.transaction_log.append(entry)
-        if len(self.transaction_log) > 500:
-            del self.transaction_log[: len(self.transaction_log) - 500]
+        with self._lock:
+            self.transaction_log.append(entry)
+            if len(self.transaction_log) > 500:
+                del self.transaction_log[: len(self.transaction_log) - 500]
 
     # -- session lifecycle ---------------------------------------------------
 
@@ -112,6 +120,10 @@ class MCPClient(object):
             self.transport.close()
         finally:
             self.connected = False
+            self._cached_tools = None
+            self._cached_prompts = None
+            self._cached_resources = None
+            self._cached_resource_templates = None
 
     def available(self) -> Dict[str, bool]:
         caps = self.capabilities
@@ -124,9 +136,12 @@ class MCPClient(object):
 
     # -- tools ------------------------------------------------------------------
 
-    def list_tools(self) -> List[Dict[str, Any]]:
+    def list_tools(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
+        if not force_refresh and self._cached_tools is not None:
+            return self._cached_tools
         result = self._request("tools/list")
-        return result.get("tools", [])
+        self._cached_tools = result.get("tools", [])
+        return self._cached_tools
 
     def call_tool(self, name: str, arguments: Optional[Dict[str, Any]],
                   _meta: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -139,13 +154,19 @@ class MCPClient(object):
 
     # -- resources ---------------------------------------------------------------
 
-    def list_resources(self) -> List[Dict[str, Any]]:
+    def list_resources(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
+        if not force_refresh and self._cached_resources is not None:
+            return self._cached_resources
         result = self._request("resources/list")
-        return result.get("resources", [])
+        self._cached_resources = result.get("resources", [])
+        return self._cached_resources
 
-    def list_resource_templates(self) -> List[Dict[str, Any]]:
+    def list_resource_templates(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
+        if not force_refresh and self._cached_resource_templates is not None:
+            return self._cached_resource_templates
         result = self._request("resources/templates/list")
-        return result.get("resourceTemplates", [])
+        self._cached_resource_templates = result.get("resourceTemplates", [])
+        return self._cached_resource_templates
 
     def read_resource(self, uri: str) -> Dict[str, Any]:
         result = self._request("resources/read", {"uri": uri})
@@ -153,9 +174,12 @@ class MCPClient(object):
 
     # -- prompts -------------------------------------------------------------------
 
-    def list_prompts(self) -> List[Dict[str, Any]]:
+    def list_prompts(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
+        if not force_refresh and self._cached_prompts is not None:
+            return self._cached_prompts
         result = self._request("prompts/list")
-        return result.get("prompts", [])
+        self._cached_prompts = result.get("prompts", [])
+        return self._cached_prompts
 
     def get_prompt(self, name: str,
                    arguments: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
